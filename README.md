@@ -137,9 +137,27 @@ Values support strings, integers, doubles, booleans, objects, arrays, null and e
 
 The package includes [PrivacyInfo.xcprivacy](Sources/CxjLogging/PrivacyInfo.xcprivacy). Its built-in destinations use OSLog and local files. CxjLogging has no networking or tracking code. By default, the session header includes the app’s bundle identifier, version, build, operating system and machine model when available. Pass `includeSystemInfo: false` to `LogSession` to omit them. Review your app’s own disclosures if you add an external sink or upload exports.
 
+### Message interpolation
+
+Use `privacy: .private` to replace an interpolated value with `[REDACTED]` and `privacy: .public` to show a value. The annotations apply to individual expressions on every log level, including `log(_:_:fields:)`.
+
+```swift
+let userID = "example"
+let status = 200
+let network = CxjLogger(subsystem: "com.example.app").channel("Network")
+network.info("User \(userID, privacy: .private), status \(status, privacy: .public)")
+// User [REDACTED], status 200
+```
+
+CxjLogging discards private values before text sanitization, OSLog, custom sinks and file export. Private expressions are never evaluated, so keep side effects outside the interpolation. Public values still pass through `sanitizeText`. Unmarked interpolations and prebuilt strings remain visible by default. To prepare an annotated message before logging, give it the type `LogMessage`.
+
+### Structured fields
+
+Message annotations only affect the message. Keep key filtering enabled for structured fields, session metadata and direct event records. For example, `fields: ["user_id": .string(userID)]` is redacted by key regardless of how the message is annotated.
+
 The logger filters structured fields before delivering them to sinks. The file's own privacy policy also applies to incoming log entries, metadata and directly recorded events. Default sensitive keys include passwords, authorization, tokens, cookies, API keys, email and user ID. Matching is recursive, case-insensitive and ignores separators. Use `.redacted` or `additionalSensitiveKeys` for application data. Supply a fast, thread-safe `sanitizeText` for text values. If the same policy is used on the logger and file the transform should be idempotent.
 
-**Do not interpolate secrets into messages.** Free text, key names, categories and identifiers are not automatically classified. Console text is public to OSLog, files and exports are plain text. Keep raw request bodies, photos, health data and credentials out of logs. File-only rules cannot protect other sinks. Adding a file sink does not capture messages sent directly to a different OSLog logger.
+**Do not put secrets in literals, prebuilt strings or public interpolations.** Free text, key names, categories and identifiers are not automatically classified. Console text is public to OSLog, files and exports are plain text. Keep raw request bodies, photos, health data and credentials out of logs. File-only rules cannot protect other sinks. Adding a file sink does not capture messages sent directly to a different OSLog logger.
 
 ## Storage, export and cleanup
 

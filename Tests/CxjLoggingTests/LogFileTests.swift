@@ -190,3 +190,27 @@ private func parse(_ url: URL) throws -> [[String: Any]] {
     #expect(!text.contains("private-"))
     #expect(text.contains("[hidden]"))
 }
+
+@Test func exportedAndStoredMessagesMaskOnlyPrivateValues() async throws {
+    let sandbox = Sandbox()
+    defer { withExtendedLifetime(sandbox) {} }
+    let file = try sandbox.file()
+    let log = CxjLogger(subsystem: "test", consoleEnabled: false, sinks: [file]).channel("requests")
+    let value = "never-write-this"
+    log.notice("User \(value, privacy: .private), status \(200, privacy: .public), token \(value, privacy: .private)",
+               fields: ["access_token": .string(value), "retries": 2])
+    let snapshot = try await file.export()
+    defer { try? FileManager.default.removeItem(at: snapshot) }
+    let directory = sandbox.root.appending(component: "app")
+    let current = try #require(FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        .first { $0.pathExtension == "jsonl" })
+    for url in [current, snapshot] {
+        let data = try String(contentsOf: url, encoding: .utf8)
+        #expect(!data.contains(value))
+        let entry = try #require(parse(url).last)
+        #expect(entry["message"] as? String == "User [REDACTED], status 200, token [REDACTED]")
+        let fields = try #require(entry["fields"] as? [String: Any])
+        #expect(fields["access_token"] as? String == "[REDACTED]")
+        #expect(fields["retries"] as? Int == 2)
+    }
+}

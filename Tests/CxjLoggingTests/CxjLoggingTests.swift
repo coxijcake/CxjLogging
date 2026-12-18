@@ -85,3 +85,56 @@ private final class Collector: LogSink {
     #expect(batch.dropped == 3)
     #expect(buffer.drain().entries.isEmpty)
 }
+
+@Test func interpolationRedactsBeforeSanitizationAndSinkDelivery() throws {
+    let sink = Collector()
+    let privacy = LogPrivacy { text in
+        #expect(!text.contains("secret-value"))
+        return text.replacingOccurrences(of: "example.com", with: "host")
+    }
+    let log = CxjLogger(subsystem: "test", consoleEnabled: false, privacy: privacy, sinks: [sink]).channel("request")
+    let token = "secret-value"
+    let host = "example.com"
+    let line = #line + 1
+    log.info("🔒 \(token, privacy: .private) at \(host, privacy: .public) #\(42)", fields: ["user_id": .string(token)])
+    let entry = try #require(sink.entries.first)
+    #expect(entry.message == "🔒 [REDACTED] at host #42")
+    #expect(entry.fields["user_id"] == .redacted)
+    #expect(entry.line == line)
+    #expect(entry.function.contains("interpolationRedacts"))
+    #expect(entry.fileID.hasSuffix("CxjLoggingTests.swift"))
+}
+
+@Test func privateExpressionsAreNeverEvaluatedAndDisabledMessagesStayLazy() {
+    var evaluations = 0
+    func value() -> Int { evaluations += 1; return 123 }
+    let sink = Collector()
+    let log = CxjLogger(subsystem: "test", minimumLevel: .info, consoleEnabled: false, sinks: [sink]).channel("test")
+    log.debug("Hidden \(value(), privacy: .public)", fields: ["counter": .integer(value())])
+    log.info("Private \(value(), privacy: .private)")
+    #expect(evaluations == 0)
+    log.info("Public \(value(), privacy: .public)")
+    #expect(evaluations == 1)
+    #expect(sink.entries.map(\.message) == ["Private [REDACTED]", "Public 123"])
+}
+
+@Test func everyLevelSupportsPrivateMessagesAndOrdinaryStrings() {
+    let sink = Collector()
+    let log = CxjLogger(subsystem: "test", minimumLevel: .trace, consoleEnabled: false, sinks: [sink]).channel("test")
+    let id = UUID()
+    let message: LogMessage = "id=\(id, privacy: .private)"
+    log.trace(message)
+    log.debug(message)
+    log.info(message)
+    log.notice(message)
+    log.warning(message)
+    log.error(message)
+    log.fault(message)
+    #expect(sink.entries.map(\.level) == LogLevel.allCases)
+    #expect(sink.entries.allSatisfy { $0.message == "id=[REDACTED]" })
+    log.log(.notice, "\(id, privacy: .private)/\(true, privacy: .public)")
+    let ordinary = "prebuilt \(12)"
+    log.info(ordinary)
+    log.info("regular \(12)")
+    #expect(sink.entries.suffix(3).map(\.message) == ["[REDACTED]/true", "prebuilt 12", "regular 12"])
+}

@@ -20,7 +20,7 @@ public enum LogValue: Sendable, Equatable, Encodable {
         case .bool(let value): try container.encode(value)
         case .array(let values): try container.encode(values)
         case .object(let values): try container.encode(values)
-        case .redacted: try container.encode("[REDACTED]")
+        case .redacted: try container.encode(LogPrivacy.redaction)
         case .null, .double: try container.encodeNil()
         }
     }
@@ -38,6 +38,8 @@ public typealias LogFields = [String: LogValue]
 
 /// Applied before handing data to any destination. Keep secrets out of free-form text.
 public struct LogPrivacy: Sendable {
+    static let redaction = "[REDACTED]"
+
     private let sensitiveKeys: Set<String>
     private let sanitize: @Sendable (String) -> String
 
