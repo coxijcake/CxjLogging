@@ -16,11 +16,11 @@ Choose **File → Add Package Dependencies**, enter the repository URL, and add 
 https://github.com/coxijcake/CxjLogging.git
 ```
 
-For the first test release, select **Exact Version** and enter `0.1.0` once the tag is available. To try the SDK before publication, choose **Add Local** and select the directory containing `Package.swift`.
+Select **Up to Next Major Version** starting at `1.0.0`. For local development, choose **Add Local** and select the directory containing `Package.swift`.
 
 ### Swift Package Manager
 
-Add the repository to the package dependencies and the product to each consuming target. This example accepts patch updates within the 0.1 series.
+Add the repository to the package dependencies and the product to each consuming target. This example accepts compatible updates within the 1.x series.
 
 ```swift
 // swift-tools-version: 6.2
@@ -32,7 +32,7 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/coxijcake/CxjLogging.git",
-            .upToNextMinor(from: "0.1.0")
+            from: "1.0.0"
         )
     ],
     targets: [
