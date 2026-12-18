@@ -214,3 +214,28 @@ private func parse(_ url: URL) throws -> [[String: Any]] {
         #expect(fields["retries"] as? Int == 2)
     }
 }
+
+@Test func removingOneDefaultKeyAppliesToAllFileInputs() async throws {
+    let sandbox = Sandbox()
+    defer { withExtendedLifetime(sandbox) {} }
+    let privacy = LogPrivacy(sensitiveKeys: LogPrivacy.defaultSensitiveKeys.subtracting(["refreshToken"]))
+    let fields: LogFields = ["refresh_token": "fixture", "access_token": "masked-fixture"]
+    let file = try LogFile(
+        configuration: .init(directory: sandbox.root),
+        session: LogSession(metadata: fields, includeSystemInfo: false),
+        privacy: privacy
+    )
+    let logger = CxjLogger(subsystem: "test", consoleEnabled: false, privacy: privacy, sinks: [file])
+    logger.channel("example").info("test", fields: fields)
+    file.record(type: "event", fields: fields)
+    let url = try await file.export()
+    defer { try? FileManager.default.removeItem(at: url) }
+    let rows = try parse(url)
+    try #require(rows.count == 3)
+    let metadata = try #require(rows[0]["metadata"] as? [String: Any])
+    let logged = try #require(rows[1]["fields"] as? [String: Any])
+    for values in [metadata, logged, rows[2]] {
+        #expect(values["refresh_token"] as? String == "fixture")
+        #expect(values["access_token"] as? String == "[REDACTED]")
+    }
+}

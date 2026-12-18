@@ -138,3 +138,27 @@ private final class Collector: LogSink {
     log.info("regular \(12)")
     #expect(sink.entries.suffix(3).map(\.message) == ["[REDACTED]/true", "prebuilt 12", "regular 12"])
 }
+
+@Test func customSensitiveKeysReplaceDefaultsBeforeAddingExtraKeys() {
+    let policy = LogPrivacy(sensitiveKeys: ["accountID"], additionalSensitiveKeys: ["address"])
+    let fields: LogFields = [
+        "refresh_token": "fixture",
+        "nested": .array([.object(["account-id": 1, "ADDRESS": "fixture"])])
+    ]
+    #expect(policy.filter(fields) == [
+        "refresh_token": "fixture",
+        "nested": .array([.object(["account-id": .redacted, "ADDRESS": .redacted])])
+    ])
+    #expect(LogPrivacy().filter(fields)["refresh_token"] == .redacted)
+}
+
+@Test func emptySensitiveKeysPreserveExplicitPrivacyAndSanitization() throws {
+    let collector = Collector()
+    let privacy = LogPrivacy(sensitiveKeys: []) { $0.replacingOccurrences(of: "raw", with: "clean") }
+    let log = CxjLogger(subsystem: "test", consoleEnabled: false, privacy: privacy, sinks: [collector]).channel("test")
+    let id = "fixture"
+    log.info("id=\(id, privacy: .private)", fields: ["user_id": "raw", "token": .redacted])
+    let entry = try #require(collector.entries.first)
+    #expect(entry.message == "id=[REDACTED]")
+    #expect(entry.fields == ["user_id": "clean", "token": .redacted])
+}

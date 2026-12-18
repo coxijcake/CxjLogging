@@ -40,18 +40,23 @@ public typealias LogFields = [String: LogValue]
 public struct LogPrivacy: Sendable {
     static let redaction = "[REDACTED]"
 
+    /// Default field names, before normalization. Copy this set to customize a policy.
+    public static let defaultSensitiveKeys: Set<String> = [
+        "authorization", "password", "passcode", "secret", "clientSecret", "token",
+        "accessToken", "refreshToken", "idToken", "apiKey", "cookie", "setCookie", "email", "userID"
+    ]
+
     private let sensitiveKeys: Set<String>
     private let sanitize: @Sendable (String) -> String
 
+    /// Passing `sensitiveKeys` replaces the defaults. An empty set disables the base list.
+    /// `additionalSensitiveKeys` extends whichever base list you choose.
     public init(
+        sensitiveKeys: Set<String> = LogPrivacy.defaultSensitiveKeys,
         additionalSensitiveKeys: Set<String> = [],
         sanitizeText: @escaping @Sendable (String) -> String = { $0 }
     ) {
-        let defaults: Set<String> = [
-            "authorization", "password", "passcode", "secret", "clientSecret", "token",
-            "accessToken", "refreshToken", "idToken", "apiKey", "cookie", "setCookie", "email", "userID"
-        ]
-        sensitiveKeys = Set(defaults.union(additionalSensitiveKeys).map(Self.normalize))
+        self.sensitiveKeys = Set(sensitiveKeys.union(additionalSensitiveKeys).map(Self.normalize))
         sanitize = sanitizeText
     }
 
