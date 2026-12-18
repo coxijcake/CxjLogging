@@ -153,9 +153,25 @@ CxjLogging discards private values before text sanitization, OSLog, custom sinks
 
 ### Structured fields
 
-Message annotations only affect the message. Keep key filtering enabled for structured fields, session metadata and direct event records. For example, `fields: ["user_id": .string(userID)]` is redacted by key regardless of how the message is annotated.
+By default, `LogPrivacy()` masks the keys in `LogPrivacy.defaultSensitiveKeys`, including passwords, tokens, cookies, API keys, email and user ID. Matching is recursive, case-insensitive and ignores separators. For example, `userID` also matches `user_id`.
 
-The logger filters structured fields before delivering them to sinks. The file's own privacy policy also applies to incoming log entries, metadata and directly recorded events. Default sensitive keys include passwords, authorization, tokens, cookies, API keys, email and user ID. Matching is recursive, case-insensitive and ignores separators. Use `.redacted` or `additionalSensitiveKeys` for application data. Supply a fast, thread-safe `sanitizeText` for text values. If the same policy is used on the logger and file the transform should be idempotent.
+```swift
+// Extend the defaults.
+let extended = LogPrivacy(additionalSensitiveKeys: ["account"])
+
+// Start from the defaults and remove one key using its exact spelling in the set.
+let customized = LogPrivacy(
+    sensitiveKeys: LogPrivacy.defaultSensitiveKeys.subtracting(["userID"])
+)
+
+// Replace the defaults entirely, or turn off automatic key matching.
+let custom = LogPrivacy(sensitiveKeys: ["account", "email"])
+let manual = LogPrivacy(sensitiveKeys: [])
+```
+
+`additionalSensitiveKeys` extends the selected set. Omitted keys can appear in plain text. Explicit `.redacted` values, `privacy: .private` interpolations and `sanitizeText` still work with an empty set.
+
+Pass the same policy to both `CxjLogger` and `LogFile` for consistent results. The logger filters fields before sink delivery. The file applies its own policy to incoming entries, metadata and direct events. Either layer can redact a field, and a later layer cannot restore its value. Use a fast, thread-safe, idempotent `sanitizeText` because both layers can run it.
 
 **Do not put secrets in literals, prebuilt strings or public interpolations.** Free text, key names, categories and identifiers are not automatically classified. Console text is public to OSLog, files and exports are plain text. Keep raw request bodies, photos, health data and credentials out of logs. File-only rules cannot protect other sinks. Adding a file sink does not capture messages sent directly to a different OSLog logger.
 
